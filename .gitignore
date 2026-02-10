@@ -1,0 +1,9 @@
+*.fasl
+*.lx64fsl
+*.dx64fsl
+*.fas
+*.lib
+*.o
+*~
+\#*\#
+.#*
