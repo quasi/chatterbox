@@ -50,31 +50,82 @@
                                    :pass password
                                    :ssl ssl
                                    :real-name "Chatterbox IRC MCP Server"
-                                   ;; Don't reconnect automatically — let the
-                                   ;; MCP client decide via irc-connect
+                                   ;; Let the MCP client decide retry policy.
+                                   ;; Non-zero would cause infinite loops when
+                                   ;; the server rejects registration (bad nick
+                                   ;; etc.) because TCP connects succeed but
+                                   ;; the server immediately disconnects.
+                                   ;; TODO: fix in birch — handle ERR_ERRONEUSNICKNAME
                                    :reconnect-max-attempts 0)))
     (register-hooks connection session)
     (birch:connect connection)
+    ;; Work around SBCL bug: read-line on a socket fd-stream in a
+    ;; background thread blocks forever instead of signaling EOF when
+    ;; the remote end closes the connection.  Setting a timeout on the
+    ;; underlying fd-stream causes sb-sys:io-timeout (a stream-error)
+    ;; which process-message-loop already handles.
+    ;; See: https://bugs.launchpad.net/sbcl/+bug/1794089
+    (let ((underlying (flexi-streams:flexi-stream-stream
+                       (birch::socket-stream connection))))
+      (when (typep underlying 'sb-sys:fd-stream)
+        (setf (sb-impl::fd-stream-timeout underlying) 30.0)))
     (setf (session-connection session) connection
           (session-connected-p session) t)
-    ;; Start message loop in background thread
-    (setf (session-thread session)
-          (bt:make-thread
-           (lambda ()
-             (unwind-protect
-                  ;; handler-bind intercepts invalid-channel-name for DMs:
-                  ;; birch's make-channel rejects non-channel targets (nicks).
-                  ;; Invoking abort makes the channel slot nil, signaling a DM.
-                  (handler-bind
-                      ((birch:invalid-channel-name
-                         (lambda (c)
-                           (declare (ignore c))
-                           (when (find-restart 'abort)
-                             (invoke-restart 'abort)))))
-                    (birch:process-message-loop connection))
-               ;; Cleanup on thread exit
-               (setf (session-connected-p session) nil)))
-           :name "chatterbox-irc-loop"))
+    ;; Capture stderr for the background thread — special variables
+    ;; are thread-local in SBCL, so the thread needs its own binding.
+    (let ((stderr *error-output*))
+      (setf (session-thread session)
+            (bt:make-thread
+             (lambda ()
+               (let ((*error-output* stderr))
+                 (unwind-protect
+                      (handler-case
+                          ;; Rapid-disconnect detection: if we cycle through
+                          ;; connect/disconnect 3+ times within 10 seconds,
+                          ;; force-stop.  This catches registration failures
+                          ;; (bad nick, banned, etc.) where TCP connects
+                          ;; succeed but the server immediately kicks us.
+                          ;; We use return-from rather than setting activep
+                          ;; because birch:connect resets activep to T.
+                          (let ((disconnect-count 0)
+                                (last-disconnect 0))
+                            (block message-loop
+                              (handler-bind
+                                  ((birch:connection-closed
+                                     (lambda (c)
+                                       (declare (ignore c))
+                                       (let ((now (get-universal-time)))
+                                         (if (< (- now last-disconnect) 10)
+                                             (incf disconnect-count)
+                                             (setf disconnect-count 1))
+                                         (setf last-disconnect now)
+                                         (when (>= disconnect-count 3)
+                                           (format *error-output*
+                                                   "[chatterbox] Rapid disconnect cycle detected, giving up~%")
+                                           (force-output *error-output*)
+                                           (return-from message-loop)))))
+                                   ;; Intercept invalid-channel-name for DMs:
+                                   ;; birch's make-channel rejects non-channel
+                                   ;; targets (nicks).  Invoking abort makes
+                                   ;; the channel slot nil, signaling a DM.
+                                   (birch:invalid-channel-name
+                                     (lambda (c)
+                                       (declare (ignore c))
+                                       (when (find-restart 'abort)
+                                         (invoke-restart 'abort)))))
+                                (birch:process-message-loop connection))))
+                        (birch:connection-lost (c)
+                          (format *error-output*
+                                  "[chatterbox] Connection lost: ~A~%" c)
+                          (force-output *error-output*))
+                        (error (c)
+                          (format *error-output*
+                                  "[chatterbox] IRC thread error: ~A (~A)~%"
+                                  c (type-of c))
+                          (force-output *error-output*)))
+                   ;; Cleanup on thread exit — always runs
+                   (setf (session-connected-p session) nil))))
+             :name "chatterbox-irc-loop")))
     (format nil "Connected to ~A:~D as ~A" host port nick)))
 
 (defun irc-disconnect (session &key (message "Chatterbox signing off"))
