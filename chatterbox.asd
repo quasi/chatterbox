@@ -6,8 +6,7 @@
   :depends-on (#:birch
                #:yason
                #:bordeaux-threads
-               #:alexandria
-               #:local-time)
+               #:alexandria)
   :serial t
   :components ((:module "src"
                 :serial t

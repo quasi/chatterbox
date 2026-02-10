@@ -94,5 +94,4 @@ IRC Server
 - `yason` — JSON parsing
 - `bordeaux-threads` — Threading
 - `alexandria` — Utilities
-- `local-time` — Timestamp formatting
 - `fiveam` — Testing (test system only)
