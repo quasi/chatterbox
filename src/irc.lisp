@@ -44,8 +44,8 @@
   (when (session-connected-p session)
     (error "Already connected. Disconnect first."))
   (let ((connection (make-instance 'birch:connection
-                                   :server-host host
-                                   :nick nick
+                                   :server-host (coerce host 'simple-string)
+                                   :nick (coerce nick 'simple-string)
                                    :server-port port
                                    :pass password
                                    :ssl ssl
