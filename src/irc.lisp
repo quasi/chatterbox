@@ -65,10 +65,15 @@
     ;; underlying fd-stream causes sb-sys:io-timeout (a stream-error)
     ;; which process-message-loop already handles.
     ;; See: https://bugs.launchpad.net/sbcl/+bug/1794089
+    ;;
+    ;; 300s (5 minutes): IRC servers typically ping every 60-120s, so
+    ;; normal idle never reaches this threshold.  30s was too short —
+    ;; it fired before the server's first PING arrived, killing the
+    ;; connection during ordinary quiet periods.
     (let ((underlying (flexi-streams:flexi-stream-stream
                        (birch::socket-stream connection))))
       (when (typep underlying 'sb-sys:fd-stream)
-        (setf (sb-impl::fd-stream-timeout underlying) 30.0)))
+        (setf (sb-impl::fd-stream-timeout underlying) 300.0)))
     (setf (session-connection session) connection
           (session-connected-p session) t)
     ;; Capture stderr for the background thread — special variables
