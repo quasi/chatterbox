@@ -163,12 +163,71 @@
   (birch:/part (session-connection session) channel message)
   (format nil "Left ~A" channel))
 
+(defun max-message-bytes (session target)
+  "Calculate max bytes available for message text in a PRIVMSG.
+IRC limit is 512 bytes total: :nick!user@host PRIVMSG target :message\\r\\n
+We estimate conservatively using 64 bytes for the user@host part."
+  (let* ((nick (birch:nick (session-connection session)))
+         ;; :nick!~user@hostname PRIVMSG target :message\r\n
+         ;; Overhead: : + nick + !~user@host(~64) + ' PRIVMSG ' + target + ' :' + \r\n
+         (overhead (+ 1 (length nick) 64 9 (length target) 2 2)))
+    (- 512 overhead)))
+
+(defun split-message (text max-bytes)
+  "Split TEXT into chunks that fit within MAX-BYTES when UTF-8 encoded.
+Splits on newlines first, then on word boundaries, then hard-cuts."
+  (let ((lines (uiop:split-string text :separator '(#\Newline)))
+        (chunks '()))
+    (dolist (line lines (nreverse chunks))
+      (if (<= (length (sb-ext:string-to-octets line :external-format :utf-8)) max-bytes)
+          (push line chunks)
+          ;; Line too long — split on word boundaries
+          (let ((words (uiop:split-string line :separator '(#\Space)))
+                (current ""))
+            (flet ((hard-split (s)
+                     "Split S into chunks of at most MAX-BYTES by character."
+                     (let ((start 0))
+                       (loop while (< start (length s))
+                             for end = (min (length s) (+ start max-bytes))
+                             do (loop while (and (> end start)
+                                                 (> (length (sb-ext:string-to-octets
+                                                             (subseq s start end)
+                                                             :external-format :utf-8))
+                                                    max-bytes))
+                                      do (decf end))
+                                (when (= end start) (incf end)) ; at least 1 char
+                                (push (subseq s start end) chunks)
+                                (setf start end)))))
+              (dolist (word words)
+                (let ((candidate (if (string= current "")
+                                     word
+                                     (concatenate 'string current " " word))))
+                  (cond
+                    ((<= (length (sb-ext:string-to-octets candidate :external-format :utf-8)) max-bytes)
+                     (setf current candidate))
+                    (t
+                     (unless (string= current "")
+                       (push current chunks))
+                     ;; If single word exceeds max, hard-split it
+                     (if (> (length (sb-ext:string-to-octets word :external-format :utf-8)) max-bytes)
+                         (progn (hard-split word) (setf current ""))
+                         (setf current word))))))
+              (unless (string= current "")
+                (push current chunks))))))))
+
 (defun irc-send (session target message)
-  "Send a message to a channel or nick."
+  "Send a message to a channel or nick. Long messages are automatically split."
   (unless (session-connected-p session)
     (error "Not connected."))
-  (birch:/privmsg (session-connection session) target message)
-  (format nil "Message sent to ~A" target))
+  (let* ((max-bytes (max-message-bytes session target))
+         (chunks (split-message message max-bytes))
+         (conn (session-connection session)))
+    (dolist (chunk chunks)
+      (unless (string= chunk "")
+        (birch:/privmsg conn target chunk)))
+    (if (> (length chunks) 1)
+        (format nil "Message sent to ~A (split into ~D parts)" target (length chunks))
+        (format nil "Message sent to ~A" target))))
 
 (defun format-timestamp (universal-time)
   "Format a universal-time as ISO 8601 string."
