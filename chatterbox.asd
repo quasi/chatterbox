@@ -5,7 +5,6 @@
   :version "0.1.0"
   :depends-on (#:cl-mcp
                #:birch
-               #:yason
                #:bordeaux-threads
                #:alexandria)
   :serial t
