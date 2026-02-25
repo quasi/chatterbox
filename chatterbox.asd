@@ -3,7 +3,8 @@
   :author "Abhijit Rao <quasi@quasilabs.com>"
   :license "MIT"
   :version "0.1.0"
-  :depends-on (#:birch
+  :depends-on (#:cl-mcp
+               #:birch
                #:yason
                #:bordeaux-threads
                #:alexandria)
@@ -11,9 +12,6 @@
   :components ((:module "src"
                 :serial t
                 :components ((:file "packages")
-                             (:file "conditions")
-                             (:file "json-rpc")
-                             (:file "transport")
                              (:file "session")
                              (:file "irc")
                              (:file "tools")
@@ -28,8 +26,7 @@
                 :serial t
                 :components ((:file "packages")
                              (:file "session-tests")
-                             (:file "tools-tests")
-                             (:file "integration-tests"))))
+                             (:file "tools-tests"))))
   :perform (asdf:test-op (o c)
              (uiop:symbol-call :fiveam :run!
                                (uiop:find-symbol* :chatterbox-tests
