@@ -50,8 +50,10 @@
 
 (defpackage #:chatterbox
   (:use #:cl
-        #:cl-mcp
         #:chatterbox.session
         #:chatterbox.tools)
+  (:import-from #:cl-mcp
+                #:make-server
+                #:run-server)
   (:export
    #:start))
