@@ -25,7 +25,7 @@ sbcl --load chatterbox.asd \
 
 # REPL: run tests interactively
 (ql:quickload :chatterbox/tests)
-(5am:run! 'chatterbox/tests::chatterbox-tests)
+(5am:run! 'chatterbox/tests:chatterbox-tests)
 ```
 
 ## Architecture
@@ -114,7 +114,7 @@ digraph arch {
 
 ## Invariants
 
-- `INV-001`: `session-connected-p` MUST be `t` iff `session-connection` is non-nil and background thread is alive
+- `INV-001`: `session-connected-p` is the liveness sentinel used by all operations. `session-connection` holds the socket handle and is only nilled by `irc-disconnect` (not on crash). After a crash, `session-connected-p` is `nil` but `session-connection` may still be non-nil — always check `session-connected-p`, not `session-connection`
 - `INV-002`: All buffer mutations MUST occur under `session-message-lock`
 - `INV-003`: Buffer length MUST NOT exceed `session-max-messages` (1000 default)
 - `INV-004`: `irc-read` MUST return messages in chronological order (oldest first)
