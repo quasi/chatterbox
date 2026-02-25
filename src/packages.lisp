@@ -1,56 +1,6 @@
 ;;; src/packages.lisp
 ;;; ABOUTME: Package definitions for Chatterbox IRC MCP Server
 
-(defpackage #:chatterbox.conditions
-  (:use #:cl)
-  (:shadow #:parse-error)
-  (:export
-   ;; Condition types
-   #:mcp-error
-   #:json-rpc-error
-   #:parse-error
-   #:invalid-request
-   #:method-not-found
-   #:invalid-params
-   #:internal-error
-   ;; Condition accessors
-   #:error-code
-   #:error-message
-   #:error-data))
-
-(defpackage #:chatterbox.json-rpc
-  (:use #:cl #:chatterbox.conditions)
-  (:shadowing-import-from #:chatterbox.conditions #:parse-error)
-  (:export
-   ;; Message types
-   #:json-rpc-request
-   #:json-rpc-response
-   ;; Accessors
-   #:request-id
-   #:request-method
-   #:request-params
-   #:response-id
-   #:response-result
-   #:response-error
-   ;; Constructors
-   #:make-request
-   #:make-notification
-   #:notification-p
-   #:make-success-response
-   #:make-error-response
-   ;; Functions
-   #:parse-message
-   #:encode-response
-   #:encode-error
-   #:convert-for-json))
-
-(defpackage #:chatterbox.transport
-  (:use #:cl #:chatterbox.json-rpc)
-  (:export
-   #:read-message
-   #:write-message
-   #:with-stdio-transport))
-
 (defpackage #:chatterbox.session
   (:use #:cl)
   (:export
@@ -91,33 +41,17 @@
 
 (defpackage #:chatterbox.tools
   (:use #:cl
-        #:chatterbox.conditions
+        #:cl-mcp.conditions
         #:chatterbox.session
         #:chatterbox.irc)
-  (:shadowing-import-from #:chatterbox.conditions #:parse-error)
+  (:shadowing-import-from #:cl-mcp.conditions #:parse-error)
   (:export
-   #:*tools*
-   #:tool-definition
-   #:tool-name
-   #:tool-description
-   #:tool-input-schema
-   #:tool-handler
-   #:register-tool
-   #:get-tool
-   #:list-tools
-   #:tools-for-mcp
-   #:call-tool
-   #:validate-tool-args))
+   #:register-irc-tools))
 
 (defpackage #:chatterbox
   (:use #:cl
-        #:chatterbox.conditions
-        #:chatterbox.json-rpc
-        #:chatterbox.transport
+        #:cl-mcp
         #:chatterbox.session
         #:chatterbox.tools)
-  (:shadowing-import-from #:chatterbox.conditions #:parse-error)
   (:export
-   #:start
-   #:run-server
-   #:*server-info*))
+   #:start))
