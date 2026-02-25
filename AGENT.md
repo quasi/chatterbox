@@ -54,9 +54,6 @@ IRC Server
 
 | Package | Purpose |
 |---------|---------|
-| `chatterbox.conditions` | JSON-RPC error hierarchy |
-| `chatterbox.json-rpc` | JSON-RPC 2.0 protocol |
-| `chatterbox.transport` | Stdio NDJSON transport |
 | `chatterbox.session` | IRC session + message buffer |
 | `chatterbox.irc` | IRC operations via birch |
 | `chatterbox.tools` | Tool registry + definitions |
@@ -90,8 +87,8 @@ IRC Server
 
 ## Dependencies
 
+- `cl-mcp` — MCP server framework (JSON-RPC, transport, tool registry)
 - `birch` — IRC client library
-- `yason` — JSON parsing
 - `bordeaux-threads` — Threading
 - `alexandria` — Utilities
 - `fiveam` — Testing (test system only)
