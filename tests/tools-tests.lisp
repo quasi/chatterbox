@@ -1,92 +1,125 @@
 ;;; tests/tools-tests.lisp
-;;; ABOUTME: Tests for tool registration, schemas, and dispatch
+;;; ABOUTME: Tests for IRC tool registration and dispatch
 
 (in-package #:chatterbox/tests)
 
 (def-suite tools-tests :description "Tool registry and schema tests")
 (in-suite tools-tests)
 
-;;; Tool registry
+;;; Fixture: fresh server + session with all 8 tools registered
+
+(def-fixture irc-tools-fixture ()
+  (let* ((server (cl-mcp:make-server :name "test" :version "0.0.0"))
+         (session (make-irc-session))
+         (registry (cl-mcp:mcp-server-tools server)))
+    (register-irc-tools server session)
+    (&body)))
+
+;;; Tool registration
 
 (test all-tools-registered
   "All 8 IRC tools are registered."
-  (is (= 8 (length (list-tools)))))
+  (with-fixture irc-tools-fixture ()
+    (is (= 8 (length (cl-mcp.tools:list-tools registry))))))
 
 (test each-tool-has-name
   "Every registered tool has a non-empty name."
-  (dolist (tool (list-tools))
-    (is (plusp (length (tool-name tool))))))
+  (with-fixture irc-tools-fixture ()
+    (dolist (tool (cl-mcp.tools:list-tools registry))
+      (is (plusp (length (cl-mcp.tools:tool-name tool)))))))
 
 (test each-tool-has-description
   "Every registered tool has a non-empty description."
-  (dolist (tool (list-tools))
-    (is (plusp (length (tool-description tool))))))
+  (with-fixture irc-tools-fixture ()
+    (dolist (tool (cl-mcp.tools:list-tools registry))
+      (is (plusp (length (cl-mcp.tools:tool-description tool)))))))
 
 (test each-tool-has-handler
   "Every registered tool has a function handler."
-  (dolist (tool (list-tools))
-    (is (functionp (tool-handler tool)))))
+  (with-fixture irc-tools-fixture ()
+    (dolist (tool (cl-mcp.tools:list-tools registry))
+      (is (functionp (cl-mcp.tools:tool-handler tool))))))
 
 (test each-tool-has-schema
   "Every registered tool has an input schema with type=object."
-  (dolist (tool (list-tools))
-    (let ((schema (tool-input-schema tool)))
-      (is (not (null schema)))
-      (is (string= "object" (cdr (assoc "type" schema :test #'string=)))))))
+  (with-fixture irc-tools-fixture ()
+    (dolist (tool (cl-mcp.tools:list-tools registry))
+      (let ((schema (cl-mcp.tools:tool-input-schema tool)))
+        (is (not (null schema)))
+        (is (string= "object" (cdr (assoc "type" schema :test #'string=))))))))
 
 (test get-tool-returns-nil-for-unknown
   "get-tool returns nil for non-existent tool."
-  (is (null (get-tool "nonexistent-tool"))))
+  (with-fixture irc-tools-fixture ()
+    (is (null (cl-mcp.tools:get-tool registry "nonexistent-tool")))))
 
 (test get-tool-finds-registered-tool
   "get-tool finds a registered tool by name."
-  (is (not (null (get-tool "irc-status"))))
-  (is (string= "irc-status" (tool-name (get-tool "irc-status")))))
+  (with-fixture irc-tools-fixture ()
+    (is (not (null (cl-mcp.tools:get-tool registry "irc-status"))))
+    (is (string= "irc-status"
+                 (cl-mcp.tools:tool-name
+                  (cl-mcp.tools:get-tool registry "irc-status"))))))
 
 ;;; Tool schemas — required arguments
 
 (test irc-connect-requires-host-and-nick
   "irc-connect schema requires host and nick."
-  (let* ((tool (get-tool "irc-connect"))
-         (required (cdr (assoc "required" (tool-input-schema tool) :test #'string=))))
-    (is (member "host" required :test #'string=))
-    (is (member "nick" required :test #'string=))))
+  (with-fixture irc-tools-fixture ()
+    (let* ((tool (cl-mcp.tools:get-tool registry "irc-connect"))
+           (required (cdr (assoc "required"
+                                 (cl-mcp.tools:tool-input-schema tool)
+                                 :test #'string=))))
+      (is (member "host" required :test #'string=))
+      (is (member "nick" required :test #'string=)))))
 
 (test irc-join-requires-channel
   "irc-join schema requires channel."
-  (let* ((tool (get-tool "irc-join"))
-         (required (cdr (assoc "required" (tool-input-schema tool) :test #'string=))))
-    (is (member "channel" required :test #'string=))))
+  (with-fixture irc-tools-fixture ()
+    (let* ((tool (cl-mcp.tools:get-tool registry "irc-join"))
+           (required (cdr (assoc "required"
+                                 (cl-mcp.tools:tool-input-schema tool)
+                                 :test #'string=))))
+      (is (member "channel" required :test #'string=)))))
 
 (test irc-send-requires-target-and-message
   "irc-send schema requires target and message."
-  (let* ((tool (get-tool "irc-send"))
-         (required (cdr (assoc "required" (tool-input-schema tool) :test #'string=))))
-    (is (member "target" required :test #'string=))
-    (is (member "message" required :test #'string=))))
+  (with-fixture irc-tools-fixture ()
+    (let* ((tool (cl-mcp.tools:get-tool registry "irc-send"))
+           (required (cdr (assoc "required"
+                                 (cl-mcp.tools:tool-input-schema tool)
+                                 :test #'string=))))
+      (is (member "target" required :test #'string=))
+      (is (member "message" required :test #'string=)))))
 
 (test irc-status-no-required-args
   "irc-status has no required arguments."
-  (let* ((tool (get-tool "irc-status"))
-         (required (cdr (assoc "required" (tool-input-schema tool) :test #'string=))))
-    (is (null required))))
+  (with-fixture irc-tools-fixture ()
+    (let* ((tool (cl-mcp.tools:get-tool registry "irc-status"))
+           (required (cdr (assoc "required"
+                                 (cl-mcp.tools:tool-input-schema tool)
+                                 :test #'string=))))
+      (is (null required)))))
 
 (test irc-read-no-required-args
   "irc-read has no required arguments (all filters optional)."
-  (let* ((tool (get-tool "irc-read"))
-         (required (cdr (assoc "required" (tool-input-schema tool) :test #'string=))))
-    (is (null required))))
+  (with-fixture irc-tools-fixture ()
+    (let* ((tool (cl-mcp.tools:get-tool registry "irc-read"))
+           (required (cdr (assoc "required"
+                                 (cl-mcp.tools:tool-input-schema tool)
+                                 :test #'string=))))
+      (is (null required)))))
 
 ;;; Argument validation
 
 (test validate-missing-required-arg-signals
   "Missing required argument signals invalid-params."
   (signals invalid-params
-    (validate-tool-args nil '(("required" . ("host"))))))
+    (cl-mcp.tools:validate-tool-args nil '(("required" . ("host"))))))
 
 (test validate-present-required-arg-passes
   "Present required argument passes validation."
-  (is (eq t (validate-tool-args
+  (is (eq t (cl-mcp.tools:validate-tool-args
              '(("host" . "irc.example.com"))
              '(("required" . ("host")))))))
 
@@ -94,33 +127,40 @@
 
 (test call-unknown-tool-signals
   "Calling unknown tool signals method-not-found."
-  (signals method-not-found
-    (call-tool "nonexistent" nil (make-irc-session))))
+  (with-fixture irc-tools-fixture ()
+    (signals method-not-found
+      (cl-mcp.tools:call-tool registry "nonexistent" nil))))
 
 (test call-irc-status-without-connection
-  "irc-status works without active connection."
-  (let* ((session (make-irc-session))
-         (result (call-tool "irc-status" nil session)))
-    (is (stringp result))
-    (is (search "Connected: no" result))))
+  "irc-status returns status text without active connection."
+  (with-fixture irc-tools-fixture ()
+    (let* ((content (cl-mcp.tools:call-tool registry "irc-status" nil))
+           (text (cdr (assoc "text" (first content) :test #'string=))))
+      (is (search "Connected: no" text)))))
 
 (test call-irc-connect-missing-host-signals
   "irc-connect without host signals invalid-params."
-  (let ((session (make-irc-session)))
+  (with-fixture irc-tools-fixture ()
     (signals invalid-params
-      (call-tool "irc-connect"
-                 '(("nick" . "testbot"))
-                 session))))
+      (cl-mcp.tools:call-tool registry "irc-connect"
+                              '(("nick" . "testbot"))))))
 
 ;;; tools-for-mcp format
 
 (test tools-for-mcp-returns-list
-  "tools-for-mcp returns a list of tool definitions."
-  (let ((tools (tools-for-mcp)))
-    (is (listp tools))
-    (is (= 8 (length tools)))
-    ;; Each entry has name, description, inputSchema
-    (dolist (tool tools)
-      (is (stringp (cdr (assoc "name" tool :test #'string=))))
-      (is (stringp (cdr (assoc "description" tool :test #'string=))))
-      (is (not (null (assoc "inputSchema" tool :test #'string=)))))))
+  "tools-for-mcp returns a list of 8 tool definitions."
+  (with-fixture irc-tools-fixture ()
+    (let ((tools (cl-mcp.tools:tools-for-mcp registry)))
+      (is (listp tools))
+      (is (= 8 (length tools)))
+      (dolist (tool tools)
+        (is (stringp (cdr (assoc "name" tool :test #'string=))))
+        (is (stringp (cdr (assoc "description" tool :test #'string=))))
+        (is (not (null (assoc "inputSchema" tool :test #'string=))))))))
+
+;;; Master suite (was in integration-tests.lisp)
+
+(def-suite chatterbox-tests :description "All chatterbox tests")
+(in-suite chatterbox-tests)
+(test run-session-tests (run! 'session-tests))
+(test run-tools-tests (run! 'tools-tests))
