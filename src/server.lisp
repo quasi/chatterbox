@@ -10,5 +10,6 @@
     (register-irc-tools server session)
     (unwind-protect
         (run-server server)
+      ;; Best-effort cleanup — silence errors so they don't mask the original condition
       (when (session-connected-p session)
         (ignore-errors (chatterbox.irc:irc-disconnect session))))))

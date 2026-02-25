@@ -123,8 +123,7 @@
 
   (cl-mcp:register-tool server "irc-status"
     :description "Get current connection status including server, nick, channels, and buffer size."
-    :schema `(("type" . "object")
-              ("properties" . ,(make-hash-table :test #'equal)))
+    :schema '(("type" . "object"))
     :handler (lambda (args)
                (declare (ignore args))
                (irc-status session))))
