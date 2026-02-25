@@ -24,3 +24,7 @@ sbcl --load chatterbox.asd \
 - `src/session.lisp` — Thread-safe message buffer
 - `src/tools.lisp` — MCP tool definitions (8 tools)
 - `src/server.lisp` — MCP server loop and request dispatch
+
+## Dependencies
+
+@../cl-mcp/CLAUDE.md
